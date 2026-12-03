@@ -6,6 +6,7 @@ import com.garagem52.adapter.input.dto.response.MessageResponse;
 import com.garagem52.adapter.input.dto.response.UserResponseDTO;
 import com.garagem52.domain.exception.user.EmailAlreadyExistsException;
 import com.garagem52.domain.exception.user.InvalidTokenException;
+import com.garagem52.domain.exception.user.TooManyRequestsException;
 import com.garagem52.domain.exception.user.UserNotFoundException;
 import com.garagem52.domain.model.LoginToken;
 import com.garagem52.domain.model.User;
@@ -33,6 +34,9 @@ class UserServiceTest {
 
     @Mock
     private UserOutputPort userOutputPort;
+
+    @Mock
+    private RateLimiterService rateLimiterService;
 
     @Mock
     private PasswordEncoder passwordEncoder;
@@ -127,9 +131,14 @@ class UserServiceTest {
 
     @Test
     void deveRealizarLoginComSucesso() {
+
         LoginRequestDTO request = new LoginRequestDTO();
         request.setEmail(user.getEmail());
         request.setSenha("123");
+
+        when(rateLimiterService.podeTentar(
+                "login:" + user.getEmail().toLowerCase()))
+                .thenReturn(true);
 
         when(userOutputPort.findByEmail(user.getEmail()))
                 .thenReturn(Optional.of(user));
@@ -137,33 +146,56 @@ class UserServiceTest {
         when(passwordEncoder.matches("123", user.getSenha()))
                 .thenReturn(true);
 
-        when(mailSender.createMimeMessage()).thenReturn(mimeMessage);
+        when(mailSender.createMimeMessage())
+                .thenReturn(mimeMessage);
 
         MessageResponse response = service.login(request);
 
-        assertTrue(response.getMensagem().contains("Código de verificação enviado"));
+        assertNotNull(response);
 
-        verify(loginTokenOutputPort).salvar(any(LoginToken.class));
+        assertTrue(response.getMensagem()
+                .contains("Código de verificação enviado"));
+
+        verify(loginTokenOutputPort)
+                .deletarPorUserId(user.getId());
+
+        verify(loginTokenOutputPort)
+                .salvar(any(LoginToken.class));
+
         verify(mailSender).send(mimeMessage);
     }
 
     @Test
     void deveLancarExcecaoQuandoUsuarioNaoExisteNoLogin() {
+
         LoginRequestDTO request = new LoginRequestDTO();
         request.setEmail("naoexiste@email.com");
+
+        when(rateLimiterService.podeTentar(
+                "login:naoexiste@email.com"))
+                .thenReturn(true);
 
         when(userOutputPort.findByEmail(anyString()))
                 .thenReturn(Optional.empty());
 
         assertThrows(UserNotFoundException.class,
                 () -> service.login(request));
+
+        verifyNoInteractions(passwordEncoder);
+        verifyNoInteractions(loginTokenOutputPort);
+        verifyNoInteractions(mailSender);
     }
 
     @Test
     void deveLancarExcecaoQuandoSenhaInvalida() {
+
         LoginRequestDTO request = new LoginRequestDTO();
         request.setEmail(user.getEmail());
         request.setSenha("errada");
+
+        when(rateLimiterService.podeTentar(
+                "login:" + user.getEmail().toLowerCase()))
+                .thenReturn(true);
 
         when(userOutputPort.findByEmail(user.getEmail()))
                 .thenReturn(Optional.of(user));
@@ -173,6 +205,9 @@ class UserServiceTest {
 
         assertThrows(BadCredentialsException.class,
                 () -> service.login(request));
+
+        verifyNoInteractions(loginTokenOutputPort);
+        verifyNoInteractions(mailSender);
     }
 
     @Test
@@ -201,6 +236,33 @@ class UserServiceTest {
         assertEquals("jwt-token", response.getToken());
 
         verify(loginTokenOutputPort).salvar(token);
+    }
+
+    @Test
+    void deveBloquearLoginQuandoLimiteDeTentativasExcedido() {
+
+        LoginRequestDTO request = new LoginRequestDTO();
+        request.setEmail(user.getEmail());
+        request.setSenha("123");
+
+        when(rateLimiterService.podeTentar(
+                "login:" + user.getEmail().toLowerCase()))
+                .thenReturn(false);
+
+        TooManyRequestsException exception = assertThrows(
+                TooManyRequestsException.class,
+                () -> service.login(request)
+        );
+
+        assertEquals(
+                "Muitas tentativas de login. Tente novamente em 15 minutos.",
+                exception.getMessage()
+        );
+
+        verifyNoInteractions(userOutputPort);
+        verifyNoInteractions(passwordEncoder);
+        verifyNoInteractions(loginTokenOutputPort);
+        verifyNoInteractions(mailSender);
     }
 
     @Test
