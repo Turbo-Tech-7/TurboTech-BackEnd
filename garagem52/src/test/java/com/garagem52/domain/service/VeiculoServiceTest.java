@@ -13,6 +13,10 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.web.reactive.function.client.WebClient;
 import reactor.core.publisher.Mono;
@@ -142,14 +146,27 @@ class VeiculoServiceTest {
     // ── findAll ───────────────────────────────────────────────────────────────
 
     @Test
-    @DisplayName("findAll: retorna todos os veículos")
+    @DisplayName("findAll: retorna veículos paginados")
     void findAll_deveRetornarListaCompleta() {
-        when(veiculoOutputPort.findAll()).thenReturn(List.of(veiculo));
-        when(mapper.toResponseDTO(veiculo)).thenReturn(responseDTO);
 
-        List<VeiculoResponseDTO> result = veiculoService.findAll();
+        Pageable pageable = PageRequest.of(0, 10);
 
-        assertThat(result).hasSize(1);
+        when(veiculoOutputPort.findAll(pageable))
+                .thenReturn(new PageImpl<>(
+                        List.of(veiculo), pageable, 1
+                ));
+
+        when(mapper.toResponseDTO(veiculo))
+                .thenReturn(responseDTO);
+
+        Page<VeiculoResponseDTO> result =
+                veiculoService.findAll(pageable);
+
+        assertThat(result.getTotalElements()).isEqualTo(1);
+        assertThat(result.getContent()).hasSize(1);
+        assertThat(result.getContent().get(0)).isEqualTo(responseDTO);
+
+        verify(veiculoOutputPort).findAll(pageable);
     }
 
     // ── findByPlaca ───────────────────────────────────────────────────────────

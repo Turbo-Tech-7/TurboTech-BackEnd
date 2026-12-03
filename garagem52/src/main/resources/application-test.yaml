@@ -1,0 +1,53 @@
+spring:
+  application:
+    name: garagem52-test
+
+  data:
+    mongodb:
+      uri: mongodb://localhost:27017
+      database: garagem_52_test
+
+    redis:
+      host: localhost
+      port: 6379
+
+  mail:
+    host: localhost
+    port: 1025
+    username: test
+    password: test
+    test-connection: false
+    properties:
+      mail:
+        smtp:
+          auth: false
+          starttls:
+            enable: false
+
+  rabbitmq:
+    host: localhost
+    port: 5672
+    username: guest
+    password: guest
+    listener:
+      simple:
+        auto-startup: false
+      direct:
+        auto-startup: false
+
+server:
+  port: 0
+
+app:
+  mensageria:
+    url: http://localhost:8081
+  rabbitmq:
+    exchange: eventos.exchange
+    routing-key: eventos.routing-key
+
+jwt:
+  secret: "test-secret-key-for-jwt-authentication-1234567890"
+  expiration: 86400000
+
+api:
+  token: test-api-token
