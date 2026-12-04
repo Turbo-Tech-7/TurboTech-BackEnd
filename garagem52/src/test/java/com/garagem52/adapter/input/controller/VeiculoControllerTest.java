@@ -11,6 +11,8 @@ import org.mockito.Mockito;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.Pageable;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
@@ -74,8 +76,10 @@ class VeiculoControllerTest {
     @Test
     void deveListarTodos() throws Exception {
 
-        Mockito.when(veiculoInputPort.findAll())
-                .thenReturn(List.of(new VeiculoResponseDTO()));
+        Mockito.when(veiculoInputPort.findAll(any(Pageable.class)))
+                .thenReturn(new PageImpl<>(
+                        List.of(new VeiculoResponseDTO())
+                ));
 
         mockMvc.perform(get("/veiculos"))
                 .andExpect(status().isOk());

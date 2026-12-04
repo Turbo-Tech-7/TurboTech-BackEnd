@@ -9,6 +9,10 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
 
 import java.util.List;
 import java.util.Optional;
@@ -73,6 +77,9 @@ class VeiculoRepositoryAdapterTest {
 
     @Test
     void deveBuscarTodos() {
+
+        Pageable pageable = PageRequest.of(0, 10);
+
         Veiculo domain = Veiculo.builder()
                 .id("1")
                 .placa("ABC1234")
@@ -83,12 +90,20 @@ class VeiculoRepositoryAdapterTest {
                 .placa("ABC1234")
                 .build();
 
-        when(repository.findAll()).thenReturn(List.of(entity));
+        when(repository.findAll(pageable))
+                .thenReturn(new PageImpl<>(
+                        List.of(entity), pageable, 1
+                ));
+
         when(mapper.toDomain(entity)).thenReturn(domain);
 
-        List<Veiculo> result = adapter.findAll();
+        Page<Veiculo> result = adapter.findAll(pageable);
 
-        assertEquals(1, result.size());
+        assertEquals(1, result.getTotalElements());
+        assertEquals(1, result.getNumberOfElements());
+        assertEquals("ABC1234", result.getContent().get(0).getPlaca());
+
+        verify(repository).findAll(pageable);
     }
 
     @Test
